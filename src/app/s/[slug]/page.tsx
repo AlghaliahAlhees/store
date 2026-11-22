@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic'
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter  } from 'next/navigation'
 import Link from 'next/link'
 import {
   ShoppingBag,
@@ -35,7 +35,6 @@ interface Store {
   is_suspended?: boolean
 }
 
-
 interface Product {
   id: string
   name: string
@@ -46,6 +45,8 @@ interface Product {
   stock: number
   image_url: string
   images?: string[]
+  category?: string
+  variants?: any[]
 }
 
 interface CartItem {
@@ -68,6 +69,8 @@ interface AppliedCoupon {
 export default function PublicStorefront() {
   const params = useParams()
   const slug = params.slug as string
+    const router = useRouter()
+
   const supabase = createClient()
 
   const [store, setStore] = useState<Store | null>(null)
@@ -548,18 +551,24 @@ export default function PublicStorefront() {
                         {isAr ? 'خصم' : 'SALE'}
                       </span>
                     )}
-
                     <button
                       type="button"
                       disabled={product.stock <= 0}
-                      onClick={() => addToCart(product)}
-                      aria-label="Add to cart"
+                      onClick={() => {
+                        if (product.variants && product.variants.length > 0) {
+                          router.push(`/s/${slug}/p/${product.id}`)
+                        } else {
+                          addToCart(product)
+                        }
+                      }}
+                      aria-label="Select options or add to cart"
                       className={`absolute bottom-2.5 right-2.5 w-9 h-9 rounded-full flex items-center justify-center text-white shadow-md transition active:scale-90 disabled:bg-gray-300 ${
                         isAdded ? 'bg-emerald-600' : 'bg-[#2C3E38] hover:bg-black'
                       }`}
                     >
                       {isAdded ? <Check className="w-4 h-4" /> : <Plus className="w-5 h-5" />}
                     </button>
+
                   </div>
 
                   {photos.length > 1 && (
