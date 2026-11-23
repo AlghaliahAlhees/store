@@ -7,7 +7,7 @@ import { Store, CreditCard, Smartphone, Truck, CheckCircle2, ArrowRight, ArrowLe
 export default function HomePage() {
   const [lang, setLang] = useState<'en' | 'ar'>('en')
   const isAr = lang === 'ar'
-  const myWhatsApp = '965YOUR_NUMBER' // e.g. '96599999999'
+  const myWhatsApp = '965YOUR_NUMBER' // change to my phone number  e.g. '96599999999'
 
   return (
     <div dir={isAr ? 'rtl' : 'ltr'} className="min-h-screen bg-white text-gray-900">

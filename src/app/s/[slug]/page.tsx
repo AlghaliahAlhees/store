@@ -32,6 +32,7 @@ interface Store {
   whatsapp_number?: string | null
   delivery_fee?: number | null
   free_delivery_above?: number | null
+  delivery_rates?: Record<string, number> | null
   is_suspended?: boolean
 }
 
@@ -99,6 +100,8 @@ export default function PublicStorefront() {
   const [customerEmail, setCustomerEmail] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [shippingAddress, setShippingAddress] = useState('')
+    const [selectedArea, setSelectedArea] = useState('Capital')
+
   const [paymentMethod, setPaymentMethod] = useState<'MyFatoorah' | 'COD'>('MyFatoorah')
   const [submitting, setSubmitting] = useState(false)
   const [orderSuccess, setOrderSuccess] = useState(false)
@@ -140,11 +143,12 @@ export default function PublicStorefront() {
   }, [cart, store?.id, cartLoaded])
 
     const loadStoreAndProducts = async () => {
-      const { data: storeData } = await supabase
+          const { data: storeData } = await supabase
       .from('stores')
-      .select('id, name, slug, myfatoorah_token, allow_cod, brand_color, whatsapp_number, delivery_fee, free_delivery_above, is_suspended')
+      .select('id, name, slug, myfatoorah_token, allow_cod, brand_color, whatsapp_number, delivery_fee, free_delivery_above, delivery_rates, is_suspended')
       .eq('slug', slug)
       .single()
+
 
     if (!storeData) {
       setLoading(false)
@@ -271,7 +275,12 @@ export default function PublicStorefront() {
   const afterDiscount = Math.max(0, subtotal - discountAmount)
 
 
-  const baseDelivery = Number(store?.delivery_fee || 0)
+   const customAreaRate = store?.delivery_rates?.[selectedArea]
+  const baseDelivery =
+    customAreaRate !== undefined && customAreaRate !== null
+      ? Number(customAreaRate)
+      : Number(store?.delivery_fee || 0)
+
   const freeThreshold = store?.free_delivery_above != null ? Number(store.free_delivery_above) : null
   const appliedDeliveryFee =
     afterDiscount === 0
@@ -283,6 +292,7 @@ export default function PublicStorefront() {
   const finalTotal = afterDiscount + appliedDeliveryFee
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0)
 
+
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!store || cart.length === 0) return
@@ -293,7 +303,7 @@ export default function PublicStorefront() {
       customer_name: customerName,
       customer_email: customerEmail,
       customer_phone: customerPhone,
-      shipping_address: shippingAddress,
+      shipping_address: `[${selectedArea}] ${shippingAddress.trim()}`,
       items: cart,
       coupon_code: appliedCoupon?.code || null,
       discount_amount: discountAmount,
@@ -944,7 +954,27 @@ export default function PublicStorefront() {
                         onChange={(e) => setCustomerPhone(e.target.value)}
                         className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-base sm:text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900 transition"
                       />
+
+                      <div>
+  <label className="block text-xs font-medium text-stone-600 mb-1">
+    {isAr ? 'المحافظة' : 'Governorate'}
+  </label>
+  <select
+    value={selectedArea}
+    onChange={(e) => setSelectedArea(e.target.value)}
+    className="w-full px-3.5 py-2.5 bg-white border border-stone-200 rounded-xl text-base sm:text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-stone-900"
+  >
+    <option value="Capital">{isAr ? 'العاصمة' : 'Capital (Al Asimah)'}</option>
+    <option value="Hawalli">{isAr ? 'حولي' : 'Hawalli'}</option>
+    <option value="Farwaniya">{isAr ? 'الفروانية' : 'Farwaniya'}</option>
+    <option value="Mubarak Al-Kabeer">{isAr ? 'مبارك الكبير' : 'Mubarak Al-Kabeer'}</option>
+    <option value="Ahmadi">{isAr ? 'الأحمدي' : 'Ahmadi'}</option>
+    <option value="Jahra">{isAr ? 'الجهراء' : 'Jahra'}</option>
+  </select>
+</div>
+
                       <textarea
+
                         required
                         rows={2}
                         placeholder={isAr ? 'المنطقة، القطعة، الشارع، المنزل...' : 'Area, Block, Street, House / Building...'}

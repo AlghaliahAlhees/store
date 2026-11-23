@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useAdminLang } from '@/lib/useAdminLang'
+
 
 interface ProductVariant {
   id: string
@@ -34,6 +36,7 @@ export default function AdminProducts() {
   const [storeName, setStoreName] = useState<string>('')
   const [storeSlug, setStoreSlug] = useState<string>('')
   const [products, setProducts] = useState<Product[]>([])
+const { isAr, toggleLang } = useAdminLang()
 
   // Create / Edit Form State
   const [editingProductId, setEditingProductId] = useState<string | null>(null)
@@ -298,37 +301,64 @@ export default function AdminProducts() {
   }
   return (
     <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center flex-wrap gap-4">
-        <div className="flex items-center space-x-6">
-          <span className="font-bold text-lg text-gray-900">{storeName || 'Store Admin'}</span>
-          <Link href="/admin" className="text-sm font-medium text-gray-500 hover:text-black">Orders</Link>
-          <Link href="/admin/products" className="text-sm font-medium text-black border-b-2 border-black pb-1">Products</Link>
-          <Link href="/admin/discounts" className="text-sm font-medium text-gray-500 hover:text-black">Promo Codes</Link>
-          <Link href="/admin/settings" className="text-sm font-medium text-gray-500 hover:text-black">Settings</Link>
-        </div>
-        {storeSlug && (
-          <Link href={`/s/${storeSlug}`} target="_blank" className="text-sm text-blue-600 hover:underline">
-            View Live Store ↗
+      <nav className="bg-white border-b border-gray-200 px-4 sm:px-6 py-4 flex justify-between items-center flex-wrap gap-3">
+        <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto">
+          <span className="font-bold text-base sm:text-lg text-gray-900 shrink-0">
+            {storeName || (isAr ? 'إدارة المتجر' : 'Store Admin')}
+          </span>
+          <Link href="/admin" className="text-sm font-medium text-gray-500 hover:text-black shrink-0">
+            {isAr ? 'الطلبات' : 'Orders'}
           </Link>
-        )}
-      </nav>
+          <Link href="/admin/products" className="text-sm font-medium text-black border-b-2 border-black pb-1 shrink-0">
+            {isAr ? 'المنتجات' : 'Products'}
+          </Link>
+          <Link href="/admin/discounts" className="text-sm font-medium text-gray-500 hover:text-black shrink-0">
+            {isAr ? 'أكواد الخصم' : 'Promo Codes'}
+          </Link>
+          <Link href="/admin/settings" className="text-sm font-medium text-gray-500 hover:text-black shrink-0">
+            {isAr ? 'الإعدادات' : 'Settings & Payments'}
+          </Link>
+        </div>
 
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-bold text-gray-800 hover:bg-gray-100 shrink-0"
+          >
+            {isAr ? 'English' : 'عربي'}
+          </button>
+          {storeSlug && (
+            <Link href={`/s/${storeSlug}`} target="_blank" className="text-xs sm:text-sm text-blue-600 hover:underline font-medium shrink-0">
+              {isAr ? 'عرض المتجر ↗' : 'View Live Store ↗'}
+            </Link>
+          )}
+        </div>
+      </nav>
       <main className="max-w-6xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm h-fit">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-bold text-gray-900">
-              {editingProductId ? 'Edit Product' : 'Add New Product'}
+              {editingProductId
+                ? isAr
+                  ? 'تعديل المنتج'
+                  : 'Edit Product'
+                : isAr
+                ? 'إضافة منتج جديد'
+                : 'Add New Product'}
             </h2>
             {editingProductId && (
               <button type="button" onClick={resetForm} className="text-xs text-red-600 hover:underline">
-                Cancel Edit
+                {isAr ? 'إلغاء التعديل' : 'Cancel Edit'}
               </button>
             )}
           </div>
 
           <form onSubmit={handleSaveProduct} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Product Name</label>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                {isAr ? 'اسم المنتج' : 'Product Name'}
+              </label>
               <input
                 type="text"
                 required
@@ -339,7 +369,9 @@ export default function AdminProducts() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Description</label>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                {isAr ? 'الوصف' : 'Description'}
+              </label>
               <textarea
                 rows={2}
                 value={description}
@@ -350,9 +382,12 @@ export default function AdminProducts() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Original Price (KWD)</label>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  {isAr ? 'السعر الأصلي (د.ك)' : 'Original Price (KWD)'}
+                </label>
                 <input
                   type="number"
+                  dir="ltr"
                   step="0.001"
                   required
                   value={price}
@@ -362,10 +397,17 @@ export default function AdminProducts() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  {variants.length > 0 ? 'Total Stock (Auto)' : 'Stock Qty'}
+                  {variants.length > 0
+                    ? isAr
+                      ? 'إجمالي المخزون (تلقائي)'
+                      : 'Total Stock (Auto)'
+                    : isAr
+                    ? 'الكمية المتوفرة'
+                    : 'Stock Qty'}
                 </label>
                 <input
                   type="number"
+                  dir="ltr"
                   required
                   disabled={variants.length > 0}
                   value={
@@ -378,9 +420,10 @@ export default function AdminProducts() {
                 />
               </div>
             </div>
-
             <div className="border-t pt-3">
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Product Photos</label>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                {isAr ? 'صور المنتج' : 'Product Photos'}
+              </label>
               {allPreviewPhotos.length > 0 && (
                 <div className="flex gap-2 flex-wrap mb-2">
                   {allPreviewPhotos.map((url, idx) => (
@@ -405,19 +448,44 @@ export default function AdminProducts() {
                 className="w-full text-xs text-gray-600"
               />
             </div>
+
             <div className="border-t pt-3 space-y-2.5 bg-gray-50 p-3 rounded-xl border border-gray-200">
               <div className="flex justify-between items-center">
-                <label className="text-xs font-bold text-gray-800">Colors, Sizes & Stock</label>
+                <label className="text-xs font-bold text-gray-800">
+                  {isAr ? 'الألوان والمقاسات والمخزون' : 'Colors, Sizes & Stock'}
+                </label>
                 <div className="flex gap-1 text-[10px] font-medium text-gray-700">
-                  <button type="button" onClick={() => setOptionLabel('Size')} className="px-1.5 py-0.5 bg-white border rounded">Clothes</button>
-                  <button type="button" onClick={() => setOptionLabel('Shoe Size')} className="px-1.5 py-0.5 bg-white border rounded">Shoes</button>
-                  <button type="button" onClick={() => setOptionLabel('Weight')} className="px-1.5 py-0.5 bg-white border rounded">Coffee</button>
+                  <button
+                    type="button"
+                    onClick={() => setOptionLabel(isAr ? 'المقاس' : 'Size')}
+                    className="px-1.5 py-0.5 bg-white border rounded"
+                  >
+                    {isAr ? 'ملابس' : 'Clothes'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOptionLabel(isAr ? 'مقاس الحذاء' : 'Shoe Size')}
+                    className="px-1.5 py-0.5 bg-white border rounded"
+                  >
+                    {isAr ? 'أحذية' : 'Shoes'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOptionLabel(isAr ? 'الوزن' : 'Weight')}
+                    className="px-1.5 py-0.5 bg-white border rounded"
+                  >
+                    {isAr ? 'قهوة' : 'Coffee'}
+                  </button>
                 </div>
               </div>
 
               <input
                 type="text"
-                placeholder="Option Label (e.g. Size, Shoe Size, Weight)"
+                placeholder={
+                  isAr
+                    ? 'نوع الخيار (مثل: المقاس، مقاس الحذاء، الوزن)'
+                    : 'Option Label (e.g. Size, Shoe Size, Weight)'
+                }
                 value={optionLabel}
                 onChange={(e) => setOptionLabel(e.target.value)}
                 className="w-full px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-900"
@@ -425,7 +493,11 @@ export default function AdminProducts() {
 
               {allPreviewPhotos.length > 0 && (
                 <div>
-                  <p className="text-[10px] text-gray-500 mb-1">1. Tap matching photo for this color:</p>
+                  <p className="text-[10px] text-gray-500 mb-1">
+                    {isAr
+                      ? '1. اختر الصورة المطابقة لهذا اللون:'
+                      : '1. Tap matching photo for this color:'}
+                  </p>
                   <div className="flex gap-1.5 flex-wrap">
                     {allPreviewPhotos.map((url, idx) => (
                       <button
@@ -446,7 +518,7 @@ export default function AdminProducts() {
               <div className="grid grid-cols-12 gap-1.5 items-center">
                 <input
                   type="text"
-                  placeholder="Color (Blue)"
+                  placeholder={isAr ? 'اللون (أزرق)' : 'Color (Blue)'}
                   value={vColorName}
                   onChange={(e) => setVColorName(e.target.value)}
                   className="col-span-4 px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-900 placeholder-gray-400"
@@ -466,7 +538,8 @@ export default function AdminProducts() {
                 />
                 <input
                   type="number"
-                  placeholder="Qty"
+                  dir="ltr"
+                  placeholder={isAr ? 'الكمية' : 'Qty'}
                   value={vStock}
                   onChange={(e) => setVStock(e.target.value)}
                   className="col-span-3 px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-900"
@@ -478,7 +551,7 @@ export default function AdminProducts() {
                 onClick={handleAddVariantRow}
                 className="w-full py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-800 hover:bg-gray-100"
               >
-                + Add Color / Size Option
+                {isAr ? '+ إضافة خيار لون / مقاس' : '+ Add Color / Size Option'}
               </button>
 
               {variants.length > 0 && (
@@ -500,7 +573,9 @@ export default function AdminProducts() {
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-gray-500">Qty: {v.stock}</span>
+                        <span className="text-gray-500">
+                          {isAr ? `الكمية: ${v.stock}` : `Qty: ${v.stock}`}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setVariants((prev) => prev.filter((item) => item.id !== v.id))}
@@ -522,7 +597,11 @@ export default function AdminProducts() {
                 onChange={(e) => setIsActive(e.target.checked)}
                 className="w-4 h-4 accent-black rounded"
               />
-              <span>Publish immediately (Uncheck to save as hidden Draft)</span>
+              <span>
+                {isAr
+                  ? 'نشر المنتج فوراً (أزل التحديد لحفظه كمسودة مخفية)'
+                  : 'Publish immediately (Uncheck to save as hidden Draft)'}
+              </span>
             </label>
 
             <button
@@ -530,15 +609,29 @@ export default function AdminProducts() {
               disabled={uploading}
               className="w-full bg-black text-white py-2.5 rounded-lg text-sm font-medium hover:bg-gray-800 transition disabled:opacity-50"
             >
-              {uploading ? 'Saving...' : editingProductId ? 'Save Product Changes' : '+ Add Product'}
+              {uploading
+                ? isAr
+                  ? 'جاري الحفظ...'
+                  : 'Saving...'
+                : editingProductId
+                ? isAr
+                  ? 'حفظ تعديلات المنتج'
+                  : 'Save Product Changes'
+                : isAr
+                ? '+ إضافة المنتج'
+                : '+ Add Product'}
             </button>
           </form>
         </div>
         <div className="lg:col-span-2 space-y-4">
-          <h2 className="text-lg font-bold text-gray-900">Your Products ({products.length})</h2>
+          <h2 className="text-lg font-bold text-gray-900">
+            {isAr ? `منتجاتك (${products.length})` : `Your Products (${products.length})`}
+          </h2>
           {products.length === 0 ? (
             <div className="bg-white p-8 rounded-xl border border-gray-200 text-center text-gray-500">
-              No products yet. Add your first product on the left!
+              {isAr
+                ? 'لا توجد منتجات بعد. أضف أول منتج لك من القائمة!'
+                : 'No products yet. Add your first product on the left!'}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -563,8 +656,8 @@ export default function AdminProducts() {
                       {coverImg ? (
                         <img src={coverImg} alt={product.name} className="w-20 h-20 object-cover rounded-lg bg-gray-100 shrink-0" />
                       ) : (
-                        <div className="w-20 h-20 bg-gray-100 rounded-lg flex items-center justify-center text-xs text-gray-400 shrink-0">
-                          No Image
+                        <div className="w-20 h-20 bg-gray-100 rounded-lg flex items-center justify-center text-xs text-gray-400 shrink-0 text-center px-1">
+                          {isAr ? 'لا توجد صورة' : 'No Image'}
                         </div>
                       )}
                       <div className="flex-1 min-w-0">
@@ -572,25 +665,27 @@ export default function AdminProducts() {
                           <h3 className="font-semibold text-gray-900 truncate">{product.name}</h3>
                           {product.is_active === false && (
                             <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0">
-                              DRAFT
+                              {isAr ? 'مسودة' : 'DRAFT'}
                             </span>
                           )}
                         </div>
                         {isSaleActive ? (
-                          <div className="mt-1">
-                            <span className="text-sm font-bold text-red-600 mr-2">
-                              {Number(product.sale_price).toFixed(3)} KWD
+                          <div className="mt-1 flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-red-600">
+                              {Number(product.sale_price).toFixed(3)} {isAr ? 'د.ك' : 'KWD'}
                             </span>
                             <span className="text-xs text-gray-400 line-through">
-                              {Number(product.price).toFixed(3)} KWD
+                              {Number(product.price).toFixed(3)} {isAr ? 'د.ك' : 'KWD'}
                             </span>
                           </div>
                         ) : (
                           <p className="text-sm font-bold text-gray-800 mt-1">
-                            {Number(product.price).toFixed(3)} KWD
+                            {Number(product.price).toFixed(3)} {isAr ? 'د.ك' : 'KWD'}
                           </p>
                         )}
-                        <p className="text-xs text-gray-500 mt-1">Stock: {product.stock}</p>
+                        <p className="text-xs text-gray-500 mt-1">
+                          {isAr ? `المخزون: ${product.stock}` : `Stock: ${product.stock}`}
+                        </p>
                         {uniqueColors.length > 0 && (
                           <div className="flex gap-1 mt-1.5">
                             {uniqueColors.map(([cName, cHex]) => (
@@ -601,13 +696,13 @@ export default function AdminProducts() {
                       </div>
                     </div>
 
-                                       <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-gray-100 text-xs">
+                    <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-gray-100 text-xs">
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => startEditing(product)}
                           className="text-gray-900 font-semibold hover:underline"
                         >
-                          Edit
+                          {isAr ? 'تعديل' : 'Edit'}
                         </button>
 
                         <button
@@ -616,7 +711,13 @@ export default function AdminProducts() {
                             product.is_active === false ? 'text-emerald-600' : 'text-gray-600'
                           }`}
                         >
-                          {product.is_active === false ? 'Publish' : 'Hide'}
+                          {product.is_active === false
+                            ? isAr
+                              ? 'نشر'
+                              : 'Publish'
+                            : isAr
+                            ? 'إخفاء'
+                            : 'Hide'}
                         </button>
 
                         {product.stock > 0 && (
@@ -624,13 +725,13 @@ export default function AdminProducts() {
                             onClick={() => markSoldOut(product)}
                             className="text-orange-600 font-medium hover:underline"
                           >
-                            Sold Out
+                            {isAr ? 'نفذت الكمية' : 'Sold Out'}
                           </button>
                         )}
 
                         {isSaleActive ? (
                           <button onClick={() => handleRemoveSale(product.id)} className="text-amber-600 font-medium hover:underline">
-                            End Sale
+                            {isAr ? 'إنهاء الخصم' : 'End Sale'}
                           </button>
                         ) : (
                           <button
@@ -640,38 +741,38 @@ export default function AdminProducts() {
                             }}
                             className="text-blue-600 font-medium hover:underline"
                           >
-                            + Sale
+                            {isAr ? '+ خصم' : '+ Sale'}
                           </button>
                         )}
                       </div>
-
                       <button onClick={() => handleDelete(product.id)} className="text-red-600 hover:underline">
-                        Delete
+                        {isAr ? 'حذف' : 'Delete'}
                       </button>
                     </div>
                   </div>
-
-
-
-
-
-
-
                 )
               })}
             </div>
           )}
         </div>
       </main>
+
       {saleModalProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4">
-            <h3 className="text-lg font-bold text-gray-900">Timed Sale: {saleModalProduct.name}</h3>
+            <h3 className="text-lg font-bold text-gray-900">
+              {isAr
+                ? `عرض مؤقت: ${saleModalProduct.name}`
+                : `Timed Sale: ${saleModalProduct.name}`}
+            </h3>
             <form onSubmit={handleApplyTimedSale} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Sale Price (KWD)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  {isAr ? 'سعر العرض (د.ك)' : 'Sale Price (KWD)'}
+                </label>
                 <input
                   type="number"
+                  dir="ltr"
                   step="0.001"
                   required
                   value={salePrice}
@@ -680,25 +781,34 @@ export default function AdminProducts() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Sale Duration</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  {isAr ? 'مدة العرض' : 'Sale Duration'}
+                </label>
                 <select
                   value={saleDurationHours}
                   onChange={(e) => setSaleDurationHours(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900"
                 >
-                  <option value="6">6 Hours</option>
-                  <option value="12">12 Hours</option>
-                  <option value="24">24 Hours (1 Day)</option>
-                  <option value="48">48 Hours (2 Days)</option>
-                  <option value="168">7 Days</option>
+                  <option value="6">{isAr ? '6 ساعات' : '6 Hours'}</option>
+                  <option value="12">{isAr ? '12 ساعة' : '12 Hours'}</option>
+                  <option value="24">{isAr ? '24 ساعة (يوم واحد)' : '24 Hours (1 Day)'}</option>
+                  <option value="48">{isAr ? '48 ساعة (يومان)' : '48 Hours (2 Days)'}</option>
+                  <option value="168">{isAr ? '7 أيام' : '7 Days'}</option>
                 </select>
               </div>
               <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setSaleModalProduct(null)} className="flex-1 py-2 border rounded-lg text-sm">
-                  Cancel
+                <button
+                  type="button"
+                  onClick={() => setSaleModalProduct(null)}
+                  className="flex-1 py-2 border rounded-lg text-sm text-gray-700"
+                >
+                  {isAr ? 'إلغاء' : 'Cancel'}
                 </button>
-                <button type="submit" className="flex-1 py-2 bg-black text-white rounded-lg text-sm font-medium">
-                  Start Sale
+                <button
+                  type="submit"
+                  className="flex-1 py-2 bg-black text-white rounded-lg text-sm font-medium"
+                >
+                  {isAr ? 'بدء العرض' : 'Start Sale'}
                 </button>
               </div>
             </form>
