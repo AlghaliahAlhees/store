@@ -18,12 +18,14 @@ import {
   Printer,
   Pencil,
   X,
+  Calendar,
 } from "lucide-react";
 
 interface Store {
   id: string;
   name: string;
   slug: string;
+  store_type?: "retail" | "booking" | null;
   is_suspended?: boolean;
   trial_ends_at?: string | null;
 }
@@ -34,6 +36,8 @@ interface Order {
   customer_email: string;
   customer_phone: string;
   shipping_address: string;
+  booking_date?: string | null;
+  booking_time?: string | null;
   items: any[];
   total_amount: number;
   status: string;
@@ -62,6 +66,8 @@ export default function AdminDashboard() {
   const [savingEdit, setSavingEdit] = useState(false);
 
   const { isAr, toggleLang } = useAdminLang();
+  const isBookingStore = store?.store_type === "booking";
+
   useEffect(() => {
     initDashboard();
   }, []);
@@ -77,7 +83,7 @@ export default function AdminDashboard() {
 
     const { data: storeData } = await supabase
       .from("stores")
-      .select("id, name, slug, is_suspended, trial_ends_at")
+      .select("id, name, slug, store_type, is_suspended, trial_ends_at")
       .eq("owner_id", user.id)
       .single();
 
@@ -156,7 +162,9 @@ export default function AdminDashboard() {
         ? order.payment_status === "Paid"
           ? "PAID ONLINE (KNET / Card)"
           : "UNPAID / FAILED"
-        : "CASH ON DELIVERY (COD)";
+        : isBookingStore
+          ? "PAY ON ARRIVAL"
+          : "CASH ON DELIVERY (COD)";
 
     const itemsSubtotal = (order.items || []).reduce(
       (sum: number, item: any) =>
@@ -183,12 +191,11 @@ export default function AdminDashboard() {
           <span>${deliveryVal.toFixed(3)} KWD</span>
         </div>`
         : "";
-
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Receipt #${order.id.slice(0, 8).toUpperCase()}</title>
+          <title>${isBookingStore ? "Booking" : "Receipt"} #${order.id.slice(0, 8).toUpperCase()}</title>
           <style>
             body { font-family: Arial, sans-serif; color: #111; padding: 20px; max-width: 360px; margin: 0 auto; }
             .center { text-align: center; }
@@ -202,7 +209,7 @@ export default function AdminDashboard() {
         <body>
           <div class="center">
             <h2 style="margin: 0 0 4px 0;">${store?.name || "Order Receipt"}</h2>
-            <p style="margin: 0; font-size: 12px; color: #555;">Order #${order.id.slice(0, 8).toUpperCase()}</p>
+            <p style="margin: 0; font-size: 12px; color: #555;">${isBookingStore ? "Booking" : "Order"} #${order.id.slice(0, 8).toUpperCase()}</p>
             <p style="margin: 2px 0 0 0; font-size: 11px; color: #777;">${new Date(order.created_at).toLocaleString()}</p>
           </div>
 
@@ -211,7 +218,11 @@ export default function AdminDashboard() {
           <div class="info">
             <div><strong>Customer:</strong> ${order.customer_name}</div>
             <div><strong>Phone:</strong> ${order.customer_phone}</div>
-            <div><strong>Address:</strong> ${order.shipping_address}</div>
+            ${
+              isBookingStore && order.booking_date
+                ? `<div><strong>Appointment:</strong> ${order.booking_date} at ${order.booking_time || ""}</div>`
+                : `<div><strong>Address:</strong> ${order.shipping_address}</div>`
+            }
             <div style="margin-top: 6px;"><strong>Payment:</strong> ${paymentBadge}</div>
           </div>
 
@@ -230,7 +241,7 @@ export default function AdminDashboard() {
           </div>
 
           <div class="divider"></div>
-          <p class="center" style="font-size: 11px; color: #666;">Thank you for shopping with ${store?.name || "us"}!</p>
+          <p class="center" style="font-size: 11px; color: #666;">Thank you for ${isBookingStore ? "booking with" : "shopping with"} ${store?.name || "us"}!</p>
 
           <script>
             window.onload = function() {
@@ -243,6 +254,7 @@ export default function AdminDashboard() {
     `);
     printWindow.document.close();
   };
+
   const handleSaveOrderEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingOrder) return;
@@ -288,12 +300,12 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteOrder = async (orderId: string) => {
-    if (!confirm("Are you sure you want to permanently delete this order?"))
+    if (!confirm("Are you sure you want to permanently delete this entry?"))
       return;
 
     const { error } = await supabase.from("orders").delete().eq("id", orderId);
     if (error) {
-      alert("Error deleting order: " + error.message);
+      alert("Error deleting: " + error.message);
     } else {
       setOrders((prev) => prev.filter((o) => o.id !== orderId));
     }
@@ -304,7 +316,9 @@ export default function AdminDashboard() {
     router.push("/admin/login");
   };
 
-  // Calculate Order Statistics
+  const todayIso = new Date().toISOString().split("T")[0];
+
+  // Calculate Order & Booking Statistics
   const stats = {
     total: orders.length,
     revenue: orders
@@ -314,9 +328,14 @@ export default function AdminDashboard() {
     processing: orders.filter((o) => o.status === "Processing").length,
     shipped: orders.filter((o) => o.status === "Shipped").length,
     delivered: orders.filter((o) => o.status === "Delivered").length,
+    todayBookings: orders.filter(
+      (o) => o.booking_date === todayIso && o.status !== "Cancelled",
+    ).length,
+    confirmed: orders.filter((o) => o.status === "Confirmed").length,
+    completed: orders.filter((o) => o.status === "Completed").length,
   };
 
-  // Filter Orders by Search (Name, Email, Phone, ID) & Status
+  // Filter Orders by Search (Name, Email, Phone, ID, Booking Date) & Status
   const filteredOrders = orders.filter((o) => {
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
@@ -324,7 +343,8 @@ export default function AdminDashboard() {
       o.id.toLowerCase().includes(q) ||
       o.customer_name?.toLowerCase().includes(q) ||
       o.customer_email?.toLowerCase().includes(q) ||
-      o.customer_phone?.toLowerCase().includes(q);
+      o.customer_phone?.toLowerCase().includes(q) ||
+      o.booking_date?.toLowerCase().includes(q);
 
     const matchesStatus = statusFilter === "ALL" || o.status === statusFilter;
     return matchesSearch && matchesStatus;
@@ -349,13 +369,11 @@ export default function AdminDashboard() {
             Subscription Required
           </h1>
           <p className="text-sm text-gray-600">
-            Your store trial or monthly subscription for{" "}
+            Your trial or monthly subscription for{" "}
             <strong>{store.name}</strong> has ended. Contact platform support on
             WhatsApp to renew your subscription.
           </p>
           <a
-            // change to my number   href="https://wa.me/965 00990099"
-
             href="https://wa.me"
             target="_blank"
             rel="noopener noreferrer"
@@ -380,13 +398,25 @@ export default function AdminDashboard() {
             href="/admin"
             className="text-sm font-medium text-black border-b-2 border-black pb-1 shrink-0"
           >
-            {isAr ? "الطلبات" : "Orders"}
+            {isBookingStore
+              ? isAr
+                ? "الحجوزات"
+                : "Bookings"
+              : isAr
+                ? "الطلبات"
+                : "Orders"}
           </Link>
           <Link
             href="/admin/products"
             className="text-sm font-medium text-gray-500 hover:text-black shrink-0"
           >
-            {isAr ? "المنتجات" : "Products"}
+            {isBookingStore
+              ? isAr
+                ? "الخدمات"
+                : "Services"
+              : isAr
+                ? "المنتجات"
+                : "Products"}
           </Link>
           <Link
             href="/admin/discounts"
@@ -426,75 +456,140 @@ export default function AdminDashboard() {
           </button>
         </div>
       </nav>
+
       <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
-        {/* 1. Order Statistics Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
-            <div className="flex items-center justify-between text-gray-400 text-xs font-medium">
-              <span>{isAr ? 'إجمالي الطلبات' : 'Total Orders'}</span>
-              <Package className="w-4 h-4" />
+        {/* 1. Order / Booking Statistics Summary Cards */}
+        {isBookingStore ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-gray-400 text-xs font-medium">
+                <span>{isAr ? "إجمالي الحجوزات" : "Total Bookings"}</span>
+                <Calendar className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.total}
+              </p>
             </div>
-            <p className="text-2xl font-bold text-gray-900 mt-1">
-              {stats.total}
-            </p>
-          </div>
 
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
-            <div className="flex items-center justify-between text-emerald-600 text-xs font-medium">
-              <span>{isAr ? 'المبيعات (د.ك)' : 'Sales (KWD)'}</span>
-              <DollarSign className="w-4 h-4" />
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-emerald-600 text-xs font-medium">
+                <span>{isAr ? "الإيرادات (د.ك)" : "Revenue (KWD)"}</span>
+                <DollarSign className="w-4 h-4" />
+              </div>
+              <p className="text-xl font-bold text-gray-900 mt-1">
+                {stats.revenue.toFixed(3)}
+              </p>
             </div>
-            <p className="text-xl font-bold text-gray-900 mt-1">
-              {stats.revenue.toFixed(3)}
-            </p>
-          </div>
 
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
-            <div className="flex items-center justify-between text-amber-600 text-xs font-medium">
-              <span>{isAr ? 'قيد الانتظار' : 'Pending'}</span>
-              <Clock className="w-4 h-4" />
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-purple-600 text-xs font-medium">
+                <span>{isAr ? "حجوزات اليوم" : "Today's Bookings"}</span>
+                <Calendar className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.todayBookings}
+              </p>
             </div>
-            <p className="text-2xl font-bold text-gray-900 mt-1">
-              {stats.pending}
-            </p>
-          </div>
 
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
-            <div className="flex items-center justify-between text-blue-600 text-xs font-medium">
-              <span>{isAr ? 'جاري التجهيز' : 'Processing'}</span>
-              <Package className="w-4 h-4" />
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-amber-600 text-xs font-medium">
+                <span>{isAr ? "قيد الانتظار" : "Pending"}</span>
+                <Clock className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.pending}
+              </p>
             </div>
-            <p className="text-2xl font-bold text-gray-900 mt-1">
-              {stats.processing}
-            </p>
-          </div>
 
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
-            <div className="flex items-center justify-between text-purple-600 text-xs font-medium">
-              <span>{isAr ? 'جاري التوصيل' : 'Out for Delivery'}</span>
-              <Truck className="w-4 h-4" />
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-blue-600 text-xs font-medium">
+                <span>{isAr ? "مؤكد" : "Confirmed"}</span>
+                <Check className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.confirmed}
+              </p>
             </div>
-            <p className="text-2xl font-bold text-gray-900 mt-1">
-              {stats.shipped}
-            </p>
-          </div>
 
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
-            <div className="flex items-center justify-between text-green-600 text-xs font-medium">
-              <span>{isAr ? 'تم التوصيل' : 'Delivered'}</span>
-              <CheckCircle2 className="w-4 h-4" />
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-green-600 text-xs font-medium">
+                <span>{isAr ? "مكتمل" : "Completed"}</span>
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.completed}
+              </p>
             </div>
-            <p className="text-2xl font-bold text-gray-900 mt-1">
-              {stats.delivered}
-            </p>
           </div>
-        </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-gray-400 text-xs font-medium">
+                <span>{isAr ? "إجمالي الطلبات" : "Total Orders"}</span>
+                <Package className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.total}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-emerald-600 text-xs font-medium">
+                <span>{isAr ? "المبيعات (د.ك)" : "Sales (KWD)"}</span>
+                <DollarSign className="w-4 h-4" />
+              </div>
+              <p className="text-xl font-bold text-gray-900 mt-1">
+                {stats.revenue.toFixed(3)}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-amber-600 text-xs font-medium">
+                <span>{isAr ? "قيد الانتظار" : "Pending"}</span>
+                <Clock className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.pending}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-blue-600 text-xs font-medium">
+                <span>{isAr ? "جاري التجهيز" : "Processing"}</span>
+                <Package className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.processing}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-purple-600 text-xs font-medium">
+                <span>{isAr ? "جاري التوصيل" : "Out for Delivery"}</span>
+                <Truck className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.shipped}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+              <div className="flex items-center justify-between text-green-600 text-xs font-medium">
+                <span>{isAr ? "تم التوصيل" : "Delivered"}</span>
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {stats.delivered}
+              </p>
+            </div>
+          </div>
+        )}
         {/* 2. Search & Status Filter Bar */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 flex flex-col sm:flex-row gap-3 justify-between">
           <div className="relative flex-1">
             <Search
               className={`w-4 h-4 text-gray-400 absolute top-1/2 -translate-y-1/2 ${
-                isAr ? 'right-3' : 'left-3'
+                isAr ? "right-3" : "left-3"
               }`}
             />
             <input
@@ -502,12 +597,16 @@ export default function AdminDashboard() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={
-                isAr
-                  ? 'ابحث برقم الهاتف، البريد، الاسم، أو رقم الطلب...'
-                  : 'Search by phone, email, name, or order ID...'
+                isBookingStore
+                  ? isAr
+                    ? "ابحث بالاسم، الهاتف، التاريخ، أو رقم الحجز..."
+                    : "Search by name, phone, date, or booking ID..."
+                  : isAr
+                    ? "ابحث برقم الهاتف، البريد، الاسم، أو رقم الطلب..."
+                    : "Search by phone, email, name, or order ID..."
               }
               className={`w-full py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-black ${
-                isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'
+                isAr ? "pr-9 pl-3" : "pl-9 pr-3"
               }`}
             />
           </div>
@@ -518,25 +617,59 @@ export default function AdminDashboard() {
             className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white text-gray-900"
           >
             <option value="ALL">
-              {isAr ? `جميع الحالات (${orders.length})` : `All Statuses (${orders.length})`}
+              {isAr
+                ? `جميع الحالات (${orders.length})`
+                : `All Statuses (${orders.length})`}
             </option>
-            <option value="Pending">{isAr ? 'قيد الانتظار' : 'Pending'}</option>
-            <option value="Processing">{isAr ? 'جاري التجهيز' : 'Processing'}</option>
-            <option value="Shipped">{isAr ? 'جاري التوصيل' : 'Out for Delivery (Shipped)'}</option>
-            <option value="Delivered">{isAr ? 'تم التوصيل' : 'Delivered'}</option>
-            <option value="Payment Failed">{isAr ? 'فشل الدفع' : 'Payment Failed'}</option>
-            <option value="Cancelled">{isAr ? 'ملغي' : 'Cancelled'}</option>
+            {isBookingStore ? (
+              <>
+                <option value="Pending">
+                  {isAr ? "قيد الانتظار" : "Pending"}
+                </option>
+                <option value="Confirmed">{isAr ? "مؤكد" : "Confirmed"}</option>
+                <option value="Completed">{isAr ? "مكتمل" : "Completed"}</option>
+                <option value="No-Show">{isAr ? "لم يحضر" : "No-Show"}</option>
+                <option value="Payment Failed">
+                  {isAr ? "فشل الدفع" : "Payment Failed"}
+                </option>
+                <option value="Cancelled">{isAr ? "ملغي" : "Cancelled"}</option>
+              </>
+            ) : (
+              <>
+                <option value="Pending">
+                  {isAr ? "قيد الانتظار" : "Pending"}
+                </option>
+                <option value="Processing">
+                  {isAr ? "جاري التجهيز" : "Processing"}
+                </option>
+                <option value="Shipped">
+                  {isAr ? "جاري التوصيل" : "Out for Delivery (Shipped)"}
+                </option>
+                <option value="Delivered">
+                  {isAr ? "تم التوصيل" : "Delivered"}
+                </option>
+                <option value="Payment Failed">
+                  {isAr ? "فشل الدفع" : "Payment Failed"}
+                </option>
+                <option value="Cancelled">{isAr ? "ملغي" : "Cancelled"}</option>
+              </>
+            )}
           </select>
         </div>
 
         {filteredOrders.length === 0 ? (
           <div className="bg-white p-10 rounded-xl border border-gray-200 text-center text-gray-500 text-sm">
-            {isAr ? 'لا توجد طلبات مطابقة.' : 'No matching orders found.'}
+            {isBookingStore
+              ? isAr
+                ? "لا توجد حجوزات مطابقة."
+                : "No matching bookings found."
+              : isAr
+                ? "لا توجد طلبات مطابقة."
+                : "No matching orders found."}
           </div>
         ) : (
-
           <>
-                       {/* MOBILE CARD VIEW (100% Visible on Phones) */}
+            {/* MOBILE CARD VIEW (100% Visible on Phones) */}
             <div className="grid grid-cols-1 gap-4 md:hidden">
               {filteredOrders.map((order) => {
                 const selectedStatus = draftStatuses[order.id] ?? order.status;
@@ -549,7 +682,10 @@ export default function AdminDashboard() {
                   >
                     <div className="flex justify-between items-start border-b border-gray-100 pb-2.5">
                       <div>
-                        <span className="font-mono text-xs font-bold text-gray-700" dir="ltr">
+                        <span
+                          className="font-mono text-xs font-bold text-gray-700"
+                          dir="ltr"
+                        >
                           #{order.id.slice(0, 8).toUpperCase()}
                         </span>
                         <p className="text-[11px] text-gray-400">
@@ -558,7 +694,8 @@ export default function AdminDashboard() {
                       </div>
                       <div className={isAr ? "text-left" : "text-right"}>
                         <span className="font-bold text-sm text-gray-900 block">
-                          {Number(order.total_amount).toFixed(3)} {isAr ? "د.ك" : "KWD"}
+                          {Number(order.total_amount).toFixed(3)}{" "}
+                          {isAr ? "د.ك" : "KWD"}
                         </span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block mt-0.5 ${
@@ -577,21 +714,39 @@ export default function AdminDashboard() {
                               : isAr
                                 ? "غير مدفوع / فشل"
                                 : "UNPAID / FAILED"
-                            : isAr
-                              ? "دفع عند الاستلام"
-                              : "COD"}
+                            : isBookingStore
+                              ? isAr
+                                ? "الدفع عند الحضور"
+                                : "PAY ON ARRIVAL"
+                              : isAr
+                                ? "دفع عند الاستلام"
+                                : "COD"}
                         </span>
                       </div>
                     </div>
+
+                    {isBookingStore && order.booking_date && (
+                      <div className="bg-purple-50 text-purple-900 border border-purple-200 px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-between">
+                        <span>📅 {order.booking_date}</span>
+                        <span dir="ltr">🕒 {order.booking_time}</span>
+                      </div>
+                    )}
 
                     <div className="text-xs text-gray-700 space-y-0.5">
                       <p className="font-bold text-sm text-gray-900">
                         {order.customer_name}
                       </p>
-                      <p dir="ltr" className={isAr ? "text-right" : "text-left"}>
+                      <p
+                        dir="ltr"
+                        className={isAr ? "text-right" : "text-left"}
+                      >
                         {order.customer_phone} • {order.customer_email}
                       </p>
-                      <p className="text-gray-500">{order.shipping_address}</p>
+                      {!isBookingStore && (
+                        <p className="text-gray-500">
+                          {order.shipping_address}
+                        </p>
+                      )}
                     </div>
 
                     <div className="bg-gray-50 p-2.5 rounded-lg text-xs space-y-1">
@@ -601,7 +756,8 @@ export default function AdminDashboard() {
                             {item.quantity}x {item.name}
                           </span>
                           <span className="font-medium">
-                            {Number(item.price).toFixed(3)} {isAr ? "د.ك" : "KWD"}
+                            {Number(item.price).toFixed(3)}{" "}
+                            {isAr ? "د.ك" : "KWD"}
                           </span>
                         </div>
                       ))}
@@ -619,14 +775,51 @@ export default function AdminDashboard() {
                         }
                         className="flex-1 border border-gray-300 rounded-lg px-2.5 py-2 text-xs font-medium bg-white text-gray-900"
                       >
-                        <option value="Pending">{isAr ? "قيد الانتظار" : "Pending"}</option>
-                        <option value="Processing">{isAr ? "جاري التجهيز" : "Processing"}</option>
-                        <option value="Shipped">
-                          {isAr ? "جاري التوصيل" : "Out for Delivery (Shipped)"}
-                        </option>
-                        <option value="Delivered">{isAr ? "تم التوصيل" : "Delivered"}</option>
-                        <option value="Payment Failed">{isAr ? "فشل الدفع" : "Payment Failed"}</option>
-                        <option value="Cancelled">{isAr ? "ملغي" : "Cancelled"}</option>
+                        {isBookingStore ? (
+                          <>
+                            <option value="Pending">
+                              {isAr ? "قيد الانتظار" : "Pending"}
+                            </option>
+                            <option value="Confirmed">
+                              {isAr ? "مؤكد" : "Confirmed"}
+                            </option>
+                            <option value="Completed">
+                              {isAr ? "مكتمل" : "Completed"}
+                            </option>
+                            <option value="No-Show">
+                              {isAr ? "لم يحضر" : "No-Show"}
+                            </option>
+                            <option value="Payment Failed">
+                              {isAr ? "فشل الدفع" : "Payment Failed"}
+                            </option>
+                            <option value="Cancelled">
+                              {isAr ? "ملغي" : "Cancelled"}
+                            </option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="Pending">
+                              {isAr ? "قيد الانتظار" : "Pending"}
+                            </option>
+                            <option value="Processing">
+                              {isAr ? "جاري التجهيز" : "Processing"}
+                            </option>
+                            <option value="Shipped">
+                              {isAr
+                                ? "جاري التوصيل"
+                                : "Out for Delivery (Shipped)"}
+                            </option>
+                            <option value="Delivered">
+                              {isAr ? "تم التوصيل" : "Delivered"}
+                            </option>
+                            <option value="Payment Failed">
+                              {isAr ? "فشل الدفع" : "Payment Failed"}
+                            </option>
+                            <option value="Cancelled">
+                              {isAr ? "ملغي" : "Cancelled"}
+                            </option>
+                          </>
+                        )}
                       </select>
 
                       {hasUnsavedChange && (
@@ -642,8 +835,8 @@ export default function AdminDashboard() {
                                 ? "جاري الحفظ..."
                                 : "Saving..."
                               : isAr
-                              ? "حفظ"
-                              : "Save"}
+                                ? "حفظ"
+                                : "Save"}
                           </span>
                         </button>
                       )}
@@ -653,7 +846,11 @@ export default function AdminDashboard() {
                           setEditingOrder(JSON.parse(JSON.stringify(order)))
                         }
                         className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg border border-blue-200 shrink-0"
-                        title={isAr ? "تعديل الطلب والعميل" : "Edit Customer & Order"}
+                        title={
+                          isAr
+                            ? "تعديل البيانات"
+                            : "Edit Details"
+                        }
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -666,10 +863,10 @@ export default function AdminDashboard() {
                         <Printer className="w-4 h-4" />
                       </button>
 
-                      <button
+                                         <button
                         onClick={() => handleDeleteOrder(order.id)}
                         className="p-2 text-red-600 hover:bg-red-50 rounded-lg border border-red-200 shrink-0"
-                        title={isAr ? "حذف الطلب" : "Delete Order"}
+                        title={isAr ? "حذف" : "Delete"}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -678,6 +875,9 @@ export default function AdminDashboard() {
                 );
               })}
             </div>
+
+
+
             {/* DESKTOP TABLE VIEW */}
             <div className="hidden md:block bg-white rounded-xl border border-gray-200 overflow-hidden shadow-2xs">
               <table className={`w-full border-collapse ${isAr ? "text-right" : "text-left"}`}>

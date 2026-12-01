@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAdminLang } from '@/lib/useAdminLang'
 
-
 interface ProductVariant {
   id: string
   color_name: string
@@ -24,6 +23,7 @@ interface Product {
   sale_price?: number | null
   sale_ends_at?: string | null
   stock: number
+  duration_minutes?: number | null
   image_url: string
   images?: string[]
   option_label?: string | null
@@ -36,7 +36,7 @@ export default function AdminProducts() {
   const [storeName, setStoreName] = useState<string>('')
   const [storeSlug, setStoreSlug] = useState<string>('')
   const [products, setProducts] = useState<Product[]>([])
-const { isAr, toggleLang } = useAdminLang()
+  const { isAr, toggleLang } = useAdminLang()
 
   // Create / Edit Form State
   const [editingProductId, setEditingProductId] = useState<string | null>(null)
@@ -44,6 +44,7 @@ const { isAr, toggleLang } = useAdminLang()
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
   const [stock, setStock] = useState('10')
+  const [durationMinutes, setDurationMinutes] = useState('60')
   const [isActive, setIsActive] = useState(true)
   const [existingPhotos, setExistingPhotos] = useState<string[]>([])
   const [pendingFiles, setPendingFiles] = useState<{ file: File; previewUrl: string }[]>([])
@@ -63,6 +64,8 @@ const { isAr, toggleLang } = useAdminLang()
   const [salePrice, setSalePrice] = useState('')
   const [saleDurationHours, setSaleDurationHours] = useState('24')
 
+  const [storeType, setStoreType] = useState<'retail' | 'booking'>('retail')
+
   const router = useRouter()
   const supabase = createClient()
 
@@ -79,7 +82,7 @@ const { isAr, toggleLang } = useAdminLang()
 
     const { data: store } = await supabase
       .from('stores')
-      .select('id, name, slug')
+      .select('id, name, slug, store_type')
       .eq('owner_id', user.id)
       .single()
 
@@ -91,6 +94,7 @@ const { isAr, toggleLang } = useAdminLang()
     setStoreId(store.id)
     setStoreName(store.name)
     setStoreSlug(store.slug)
+    setStoreType(store.store_type === 'booking' ? 'booking' : 'retail')
     fetchProducts(store.id)
   }
 
@@ -102,8 +106,6 @@ const { isAr, toggleLang } = useAdminLang()
       .order('created_at', { ascending: false })
     if (data) setProducts(data)
   }
-
-  // Combine already-uploaded URLs + instant local file previews so owner sees photos BEFORE saving!
   const allPreviewPhotos = [
     ...existingPhotos,
     ...pendingFiles.map((item) => item.previewUrl),
@@ -124,12 +126,14 @@ const { isAr, toggleLang } = useAdminLang()
     if (vImage === urlToRemove) setVImage('')
   }
 
-  const startEditing = (p: Product) => {
+
+    const startEditing = (p: Product) => {
     setEditingProductId(p.id)
     setName(p.name)
     setDescription(p.description || '')
     setPrice(String(p.price))
     setStock(String(p.stock))
+    setDurationMinutes(String(p.duration_minutes || 60))
     setIsActive(p.is_active !== false)
     const photos = p.images && p.images.length > 0 ? p.images : p.image_url ? [p.image_url] : []
     setExistingPhotos(photos)
@@ -145,6 +149,7 @@ const { isAr, toggleLang } = useAdminLang()
     setDescription('')
     setPrice('')
     setStock('10')
+    setDurationMinutes('60')
     setIsActive(true)
     setExistingPhotos([])
     setPendingFiles([])
@@ -216,9 +221,11 @@ const { isAr, toggleLang } = useAdminLang()
     }))
 
     const totalStock =
-      finalVariants.length > 0
+      storeType === 'booking'
+        ? 999
+        : finalVariants.length > 0
         ? finalVariants.reduce((sum, v) => sum + Number(v.stock || 0), 0)
-        : parseInt(stock)
+        : parseInt(stock) || 0
 
     const payload = {
       store_id: storeId,
@@ -226,11 +233,12 @@ const { isAr, toggleLang } = useAdminLang()
       description: description.trim(),
       price: parseFloat(price),
       stock: totalStock,
+      duration_minutes: storeType === 'booking' ? parseInt(durationMinutes) || 60 : null,
       is_active: isActive,
       image_url: uploadedUrls.at(0) || '',
       images: uploadedUrls,
       option_label: optionLabel.trim() || 'Size',
-      variants: finalVariants,
+      variants: storeType === 'booking' ? [] : finalVariants,
     }
 
     const { error } = editingProductId
@@ -239,12 +247,13 @@ const { isAr, toggleLang } = useAdminLang()
 
     setUploading(false)
     if (error) {
-      alert('Error saving product: ' + error.message)
+      alert('Error saving: ' + error.message)
     } else {
       resetForm()
       fetchProducts(storeId)
     }
   }
+
 
   const handleApplyTimedSale = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -293,24 +302,33 @@ const { isAr, toggleLang } = useAdminLang()
     fetchProducts(storeId)
   }
 
+  const toggleBookingFull = async (product: Product) => {
+    const nextStock = product.stock > 0 ? 0 : 999
+    await supabase.from('products').update({ stock: nextStock }).eq('id', product.id)
+    fetchProducts(storeId)
+  }
+
+
 
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this product?')) return
     await supabase.from('products').delete().eq('id', id)
     fetchProducts(storeId)
   }
+  const isBookingStore = storeType === 'booking'
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div dir={isAr ? 'rtl' : 'ltr'} className="min-h-screen bg-gray-50">
       <nav className="bg-white border-b border-gray-200 px-4 sm:px-6 py-4 flex justify-between items-center flex-wrap gap-3">
         <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto">
           <span className="font-bold text-base sm:text-lg text-gray-900 shrink-0">
             {storeName || (isAr ? 'إدارة المتجر' : 'Store Admin')}
           </span>
           <Link href="/admin" className="text-sm font-medium text-gray-500 hover:text-black shrink-0">
-            {isAr ? 'الطلبات' : 'Orders'}
+            {isBookingStore ? (isAr ? 'الحجوزات' : 'Bookings') : isAr ? 'الطلبات' : 'Orders'}
           </Link>
           <Link href="/admin/products" className="text-sm font-medium text-black border-b-2 border-black pb-1 shrink-0">
-            {isAr ? 'المنتجات' : 'Products'}
+            {isBookingStore ? (isAr ? 'الخدمات' : 'Services') : isAr ? 'المنتجات' : 'Products'}
           </Link>
           <Link href="/admin/discounts" className="text-sm font-medium text-gray-500 hover:text-black shrink-0">
             {isAr ? 'أكواد الخصم' : 'Promo Codes'}
@@ -335,14 +353,23 @@ const { isAr, toggleLang } = useAdminLang()
           )}
         </div>
       </nav>
+
       <main className="max-w-6xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm h-fit">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-bold text-gray-900">
               {editingProductId
-                ? isAr
+                ? isBookingStore
+                  ? isAr
+                    ? 'تعديل الخدمة'
+                    : 'Edit Service'
+                  : isAr
                   ? 'تعديل المنتج'
                   : 'Edit Product'
+                : isBookingStore
+                ? isAr
+                  ? 'إضافة خدمة / باقة جديدة'
+                  : 'Add New Service / Package'
                 : isAr
                 ? 'إضافة منتج جديد'
                 : 'Add New Product'}
@@ -357,7 +384,13 @@ const { isAr, toggleLang } = useAdminLang()
           <form onSubmit={handleSaveProduct} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                {isAr ? 'اسم المنتج' : 'Product Name'}
+                {isBookingStore
+                  ? isAr
+                    ? 'اسم الخدمة / الباقة'
+                    : 'Service / Package Name'
+                  : isAr
+                  ? 'اسم المنتج'
+                  : 'Product Name'}
               </label>
               <input
                 type="text"
@@ -383,7 +416,13 @@ const { isAr, toggleLang } = useAdminLang()
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  {isAr ? 'السعر الأصلي (د.ك)' : 'Original Price (KWD)'}
+                  {isBookingStore
+                    ? isAr
+                      ? 'سعر الخدمة (د.ك)'
+                      : 'Service Price (KWD)'
+                    : isAr
+                    ? 'السعر الأصلي (د.ك)'
+                    : 'Original Price (KWD)'}
                 </label>
                 <input
                   type="number"
@@ -395,34 +434,64 @@ const { isAr, toggleLang } = useAdminLang()
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  {variants.length > 0
-                    ? isAr
-                      ? 'إجمالي المخزون (تلقائي)'
-                      : 'Total Stock (Auto)'
-                    : isAr
-                    ? 'الكمية المتوفرة'
-                    : 'Stock Qty'}
-                </label>
-                <input
-                  type="number"
-                  dir="ltr"
-                  required
-                  disabled={variants.length > 0}
-                  value={
-                    variants.length > 0
-                      ? variants.reduce((sum, v) => sum + Number(v.stock || 0), 0)
-                      : stock
-                  }
-                  onChange={(e) => setStock(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 disabled:bg-gray-100"
-                />
-              </div>
+
+              {isBookingStore ? (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    {isAr ? 'مدة الحجز' : 'Duration'}
+                  </label>
+                  <select
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white text-gray-900"
+                  >
+                    <option value="30">{isAr ? '30 دقيقة' : '30 mins'}</option>
+                    <option value="45">{isAr ? '45 دقيقة' : '45 mins'}</option>
+                    <option value="60">{isAr ? 'ساعة واحدة' : '1 hour'}</option>
+                    <option value="90">{isAr ? 'ساعة ونصف' : '1.5 hours'}</option>
+                    <option value="120">{isAr ? 'ساعتان' : '2 hours'}</option>
+                    <option value="180">{isAr ? '3 ساعات' : '3 hours'}</option>
+                    <option value="240">{isAr ? '4 ساعات' : '4 hours'}</option>
+                    <option value="480">{isAr ? 'يوم كامل' : 'Full Day'}</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    {variants.length > 0
+                      ? isAr
+                        ? 'إجمالي المخزون (تلقائي)'
+                        : 'Total Stock (Auto)'
+                      : isAr
+                      ? 'الكمية المتوفرة'
+                      : 'Stock Qty'}
+                  </label>
+                  <input
+                    type="number"
+                    dir="ltr"
+                    required
+                    disabled={variants.length > 0}
+                    value={
+                      variants.length > 0
+                        ? variants.reduce((sum, v) => sum + Number(v.stock || 0), 0)
+                        : stock
+                    }
+                    onChange={(e) => setStock(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 disabled:bg-gray-100"
+                  />
+                </div>
+              )}
             </div>
+
             <div className="border-t pt-3">
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                {isAr ? 'صور المنتج' : 'Product Photos'}
+                {storeType === 'booking'
+                  ? isAr
+                    ? 'صور الخدمة'
+                    : 'Service Photos'
+                  : isAr
+                  ? 'صور المنتج'
+                  : 'Product Photos'}
               </label>
               {allPreviewPhotos.length > 0 && (
                 <div className="flex gap-2 flex-wrap mb-2">
@@ -448,6 +517,14 @@ const { isAr, toggleLang } = useAdminLang()
                 className="w-full text-xs text-gray-600"
               />
             </div>
+
+            {storeType === 'retail' && (
+
+
+
+
+
+
 
             <div className="border-t pt-3 space-y-2.5 bg-gray-50 p-3 rounded-xl border border-gray-200">
               <div className="flex justify-between items-center">
@@ -589,7 +666,7 @@ const { isAr, toggleLang } = useAdminLang()
                 </div>
               )}
             </div>
-
+            )}
             <label className="flex items-center gap-2 text-xs font-medium text-gray-800 cursor-pointer pt-1">
               <input
                 type="checkbox"
@@ -599,7 +676,7 @@ const { isAr, toggleLang } = useAdminLang()
               />
               <span>
                 {isAr
-                  ? 'نشر المنتج فوراً (أزل التحديد لحفظه كمسودة مخفية)'
+                  ? 'نشر فوراً (أزل التحديد لحفظه كمسودة مخفية)'
                   : 'Publish immediately (Uncheck to save as hidden Draft)'}
               </span>
             </label>
@@ -614,22 +691,41 @@ const { isAr, toggleLang } = useAdminLang()
                   ? 'جاري الحفظ...'
                   : 'Saving...'
                 : editingProductId
-                ? isAr
+                ? isBookingStore
+                  ? isAr
+                    ? 'حفظ تعديلات الخدمة'
+                    : 'Save Service Changes'
+                  : isAr
                   ? 'حفظ تعديلات المنتج'
                   : 'Save Product Changes'
+                : isBookingStore
+                ? isAr
+                  ? '+ إضافة الخدمة'
+                  : '+ Add Service'
                 : isAr
                 ? '+ إضافة المنتج'
                 : '+ Add Product'}
             </button>
           </form>
         </div>
+
         <div className="lg:col-span-2 space-y-4">
           <h2 className="text-lg font-bold text-gray-900">
-            {isAr ? `منتجاتك (${products.length})` : `Your Products (${products.length})`}
+            {isBookingStore
+              ? isAr
+                ? `خدماتك (${products.length})`
+                : `Your Services (${products.length})`
+              : isAr
+              ? `منتجاتك (${products.length})`
+              : `Your Products (${products.length})`}
           </h2>
           {products.length === 0 ? (
             <div className="bg-white p-8 rounded-xl border border-gray-200 text-center text-gray-500">
-              {isAr
+              {isBookingStore
+                ? isAr
+                  ? 'لا توجد خدمات بعد. أضف أول خدمة أو باقة من القائمة!'
+                  : 'No services yet. Add your first service or package on the left!'
+                : isAr
                 ? 'لا توجد منتجات بعد. أضف أول منتج لك من القائمة!'
                 : 'No products yet. Add your first product on the left!'}
             </div>
@@ -684,9 +780,15 @@ const { isAr, toggleLang } = useAdminLang()
                           </p>
                         )}
                         <p className="text-xs text-gray-500 mt-1">
-                          {isAr ? `المخزون: ${product.stock}` : `Stock: ${product.stock}`}
+                          {isBookingStore
+                            ? isAr
+                              ? `المدة: ${product.duration_minutes || 60} دقيقة`
+                              : `Duration: ${product.duration_minutes || 60} mins`
+                            : isAr
+                            ? `المخزون: ${product.stock}`
+                            : `Stock: ${product.stock}`}
                         </p>
-                        {uniqueColors.length > 0 && (
+                        {!isBookingStore && uniqueColors.length > 0 && (
                           <div className="flex gap-1 mt-1.5">
                             {uniqueColors.map(([cName, cHex]) => (
                               <span key={cName} className="w-3.5 h-3.5 rounded-full border border-gray-300" style={{ backgroundColor: cHex }} title={cName} />
@@ -720,14 +822,30 @@ const { isAr, toggleLang } = useAdminLang()
                             : 'Hide'}
                         </button>
 
-                        {product.stock > 0 && (
+                        {!isBookingStore && product.stock > 0 && (
                           <button
                             onClick={() => markSoldOut(product)}
                             className="text-orange-600 font-medium hover:underline"
                           >
                             {isAr ? 'نفذت الكمية' : 'Sold Out'}
                           </button>
-                        )}
+                        )}{isBookingStore && (
+  <button
+    onClick={() => toggleBookingFull(product)}
+    className={`font-medium hover:underline ${
+      product.stock > 0 ? 'text-orange-600' : 'text-emerald-600'
+    }`}
+  >
+    {product.stock > 0
+      ? isAr
+        ? 'إيقاف (مكتمل)'
+        : 'Mark Full'
+      : isAr
+      ? 'إعادة فتح الحجز'
+      : 'Reopen Booking'}
+  </button>
+)}
+
 
                         {isSaleActive ? (
                           <button onClick={() => handleRemoveSale(product.id)} className="text-amber-600 font-medium hover:underline">
@@ -755,7 +873,7 @@ const { isAr, toggleLang } = useAdminLang()
             </div>
           )}
         </div>
-      </main>
+           </main>
 
       {saleModalProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

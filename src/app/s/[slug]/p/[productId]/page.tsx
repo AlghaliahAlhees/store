@@ -20,8 +20,24 @@ interface Store {
   id: string
   name: string
   slug: string
+  store_type?: 'retail' | 'booking' | null
   brand_color?: string | null
   whatsapp_number?: string | null
+}
+
+interface Product {
+  id: string
+  name: string
+  description: string
+  price: number
+  sale_price?: number | null
+  sale_ends_at?: string | null
+  stock: number
+  duration_minutes?: number | null
+  image_url: string
+  images?: string[]
+  option_label?: string | null
+  variants?: any[]
 }
 
 interface ProductVariant {
@@ -33,19 +49,6 @@ interface ProductVariant {
   stock: number
 }
 
-interface Product {
-  id: string
-  name: string
-  description: string
-  price: number
-  sale_price?: number | null
-  sale_ends_at?: string | null
-  stock: number
-  image_url: string
-  images?: string[]
-  option_label?: string | null
-  variants?: ProductVariant[]
-}
 
 export default function ProductDetailsPage() {
   const params = useParams()
@@ -65,6 +68,7 @@ export default function ProductDetailsPage() {
   const [liked, setLiked] = useState(false)
   const [added, setAdded] = useState(false)
   const [cartCount, setCartCount] = useState(0)
+const isBookingStore = store?.store_type === 'booking'
 
   const [selectedColor, setSelectedColor] = useState<string>('')
   const [selectedOption, setSelectedOption] = useState<string>('')
@@ -82,11 +86,11 @@ export default function ProductDetailsPage() {
     setSelectedColor('')
     setSelectedOption('')
 
-    const { data: storeData } = await supabase
-      .from('stores')
-      .select('id, name, slug, brand_color, whatsapp_number')
-      .eq('slug', slug)
-      .single()
+  const { data: storeData } = await supabase
+  .from('stores')
+  .select('id, name, slug, store_type, brand_color, whatsapp_number')
+  .eq('slug', slug)
+  .single()
 
     if (!storeData) {
       setLoading(false)
@@ -180,8 +184,10 @@ export default function ProductDetailsPage() {
     ? variantsForSelectedColor.find((v) => v.option_value === selectedOption) ||
       variantsForSelectedColor.at(0)
     : null
+const availableStock = hasVariants
+  ? Number(activeVariant?.stock || 0)
+  : Number(product.stock || 0)
 
-  const availableStock = hasVariants ? Number(activeVariant?.stock || 0) : Number(product.stock || 0)
 
   const handleSelectColor = (colorObj: { name: string; hex: string; image: string }) => {
     setSelectedColor(colorObj.name)
@@ -340,11 +346,18 @@ export default function ProductDetailsPage() {
               </div>
             )}
           </div>
-
           <div className="space-y-5">
             <div>
               <p className="text-xs text-gray-400 font-medium uppercase tracking-wider">{store.name}</p>
               <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mt-1">{product.name}</h1>
+
+              {isBookingStore && (
+                <div className="mt-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-stone-100 text-stone-800 px-3 py-1 rounded-full">
+                    ⏱ {product.duration_minutes || 60} {isAr ? 'دقيقة' : 'mins'}
+                  </span>
+                </div>
+              )}
 
               <div className="flex items-baseline gap-3 mt-3">
                 {isSaleActive ? (
@@ -363,21 +376,39 @@ export default function ProductDetailsPage() {
                 )}
               </div>
 
-              <p className={`text-xs font-semibold mt-2 ${availableStock > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                {availableStock > 0
-                  ? isAr
-                    ? `✓ متوفر (${availableStock} قطعة)`
-                    : `✓ In Stock (${availableStock} available)`
-                  : isAr
-                  ? 'نفذت الكمية لهذا الخيار'
-                  : 'Out of Stock for this selection'}
-              </p>
+              {isBookingStore ? (
+                <p className={`text-xs font-semibold mt-2 ${availableStock > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                  {availableStock > 0
+                    ? isAr
+                      ? '✓ متاح للحجز'
+                      : '✓ Available for Booking'
+                    : isAr
+                      ? 'غير متاح حالياً (مكتمل)'
+                      : 'Currently Full / Unavailable'}
+                </p>
+              ) : (
+                <p className={`text-xs font-semibold mt-2 ${availableStock > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                  {availableStock > 0
+                    ? isAr
+                      ? `✓ متوفر (${availableStock} قطعة)`
+                      : `✓ In Stock (${availableStock} available)`
+                    : isAr
+                      ? 'نفذت الكمية لهذا الخيار'
+                      : 'Out of Stock for this selection'}
+                </p>
+              )}
             </div>
 
             {product.description && (
               <div className="pt-4 border-t border-gray-100">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
-                  {isAr ? 'تفاصيل المنتج' : 'Product Details'}
+                  {isBookingStore
+                    ? isAr
+                      ? 'تفاصيل الخدمة'
+                      : 'Service Details'
+                    : isAr
+                      ? 'تفاصيل المنتج'
+                      : 'Product Details'}
                 </h2>
                 <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
                   {product.description}
@@ -386,7 +417,7 @@ export default function ProductDetailsPage() {
             )}
 
             {/* Color Swatches (Switches Main Photo & Filters Sizes) */}
-            {uniqueColors.length > 0 && (
+            {!isBookingStore && uniqueColors.length > 0 && (
               <div className="pt-3 border-t border-gray-100">
                 <span className="text-xs font-bold text-gray-600 block mb-2">
                   {isAr ? 'اللون:' : 'Color:'} <span className="text-gray-900">{selectedColor}</span>
@@ -409,7 +440,7 @@ export default function ProductDetailsPage() {
             )}
 
             {/* Sizes / Weights Available for the Selected Color */}
-            {variantsForSelectedColor.some((v) => v.option_value) && (
+            {!isBookingStore && variantsForSelectedColor.some((v) => v.option_value) && (
               <div className="pt-2">
                 <span className="text-xs font-bold text-gray-600 block mb-2">
                   {product.option_label || (isAr ? 'المقاس / الخيار' : 'Option')}:
@@ -443,8 +474,9 @@ export default function ProductDetailsPage() {
                 </div>
               </div>
             )}
+
             <div className="pt-4 border-t border-gray-100 space-y-3">
-              {availableStock > 0 && (
+              {!isBookingStore && availableStock > 0 && (
                 <div className="flex items-center justify-between bg-gray-50 px-4 py-2.5 rounded-xl border border-gray-200">
                   <span className="text-xs font-semibold text-gray-600">
                     {isAr ? 'الكمية' : 'Quantity'}
@@ -466,7 +498,6 @@ export default function ProductDetailsPage() {
                   </div>
                 </div>
               )}
-
               <button
                 disabled={availableStock <= 0}
                 onClick={handleAddToCart}
@@ -476,16 +507,32 @@ export default function ProductDetailsPage() {
                 {added ? (
                   <>
                     <Check className="w-5 h-5" />
-                    <span>{isAr ? 'تمت الإضافة إلى السلة!' : 'Added to Bag!'}</span>
+                    <span>
+                      {isBookingStore
+                        ? isAr
+                          ? 'تمت الإضافة للحجز!'
+                          : 'Added to Booking!'
+                        : isAr
+                        ? 'تمت الإضافة إلى السلة!'
+                        : 'Added to Bag!'}
+                    </span>
                   </>
                 ) : (
                   <>
                     <ShoppingBag className="w-5 h-5" />
                     <span>
                       {availableStock > 0
-                        ? isAr
+                        ? isBookingStore
+                          ? isAr
+                            ? `احجز الآن • ${(getEffectivePrice(product) * quantity).toFixed(3)} د.ك`
+                            : `Book Now • ${(getEffectivePrice(product) * quantity).toFixed(3)} KWD`
+                          : isAr
                           ? `أضف إلى السلة • ${(getEffectivePrice(product) * quantity).toFixed(3)} د.ك`
                           : `Add to Bag • ${(getEffectivePrice(product) * quantity).toFixed(3)} KWD`
+                        : isBookingStore
+                        ? isAr
+                          ? 'مكتمل حالياً'
+                          : 'Currently Full'
                         : isAr
                         ? 'نفذت الكمية'
                         : 'Out of Stock'}
@@ -500,7 +547,13 @@ export default function ProductDetailsPage() {
         {relatedProducts.length > 0 && (
           <section className="mt-14 pt-8 border-t border-gray-100">
             <h2 className="text-lg font-bold text-gray-900 mb-5">
-              {isAr ? 'قد يعجبك أيضاً' : 'You May Also Like'}
+              {isBookingStore
+                ? isAr
+                  ? 'خدمات أخرى'
+                  : 'Other Services'
+                : isAr
+                ? 'قد يعجبك أيضاً'
+                : 'You May Also Like'}
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {relatedProducts.map((rel) => {

@@ -17,6 +17,13 @@ export default function AdminSettings() {
   { key: 'Jahra', en: 'Jahra', ar: 'الجهراء' },
 ]
 
+
+
+  const [storeType, setStoreType] = useState<'retail' | 'booking'>('retail')
+  const [openHour, setOpenHour] = useState('10')
+  const [closeHour, setCloseHour] = useState('22')
+  const [slotMinutes, setSlotMinutes] = useState('60')
+
 // Inside state:
 const [deliveryRates, setDeliveryRates] = useState<Record<string, string>>({})
 const { isAr, toggleLang } = useAdminLang()
@@ -87,6 +94,10 @@ const handlePasswordChange = async () => {
     setWhatsappNumber(store.whatsapp_number || '')
     setDeliveryFee(store.delivery_fee != null ? String(store.delivery_fee) : '0')
     setFreeDeliveryAbove(store.free_delivery_above != null ? String(store.free_delivery_above) : '')
+    setStoreType(store.store_type === 'booking' ? 'booking' : 'retail')
+    setOpenHour(store.open_hour != null ? String(store.open_hour) : '10')
+    setCloseHour(store.close_hour != null ? String(store.close_hour) : '22')
+    setSlotMinutes(store.slot_minutes != null ? String(store.slot_minutes) : '60')
 
     if (store.delivery_rates) {
       const formatted: Record<string, string> = {}
@@ -124,6 +135,11 @@ const handlePasswordChange = async () => {
         myfatoorah_token: mfToken.trim(),
         myfatoorah_is_live: mfIsLive,
         allow_cod: allowCod,
+                store_type: storeType,
+        open_hour: parseInt(openHour) || 10,
+        close_hour: parseInt(closeHour) || 22,
+        slot_minutes: parseInt(slotMinutes) || 60,
+
       })
       .eq('id', storeId)
 
@@ -204,6 +220,21 @@ const handlePasswordChange = async () => {
               />
             </div>
 
+                        <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {isAr ? 'نوع النشاط' : 'Business Type'}
+              </label>
+              <select
+                value={storeType}
+                onChange={(e) => setStoreType(e.target.value as 'retail' | 'booking')}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900"
+              >
+                <option value="retail">{isAr ? 'متجر منتجات (توصيل)' : 'Retail Store (Delivery)'}</option>
+                <option value="booking">{isAr ? 'حجوزات ومواعيد (خدمات)' : 'Booking & Appointments (Services)'}</option>
+              </select>
+            </div>
+
+
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 {isAr ? 'البريد الإلكتروني لإشعارات الطلبات' : 'Order Notification Email'}
@@ -258,88 +289,148 @@ const handlePasswordChange = async () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-100">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {isAr ? 'رسوم التوصيل الافتراضية (د.ك)' : 'Delivery Fee (KWD)'}
-                </label>
-                <input
-                  type="number"
-                  dir="ltr"
-                  step="0.001"
-                  min="0"
-                  value={deliveryFee}
-                  onChange={(e) => setDeliveryFee(e.target.value)}
-                  placeholder="2.000"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900"
-                />
-                <p className="text-[11px] text-gray-400 mt-1">
-                  {isAr
-                    ? 'ضعه 0 للتوصيل المجاني لجميع الطلبات.'
-                    : 'Set to 0 for free delivery on all orders.'}
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {isAr ? 'توصيل مجاني للطلبات فوق (د.ك)' : 'Free Delivery Above (KWD)'}{' '}
-                  <span className="text-xs text-gray-400">
-                    {isAr ? '(اختياري)' : '(Optional)'}
-                  </span>
-                </label>
-                <input
-                  type="number"
-                  dir="ltr"
-                  step="0.001"
-                  min="0"
-                  value={freeDeliveryAbove}
-                  onChange={(e) => setFreeDeliveryAbove(e.target.value)}
-                  placeholder="20.000"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900"
-                />
-                <p className="text-[11px] text-gray-400 mt-1">
-                  {isAr
-                    ? 'اتركه فارغاً إذا لم يكن هناك حد أدنى للتوصيل المجاني.'
-                    : 'Leave empty if no free-shipping minimum.'}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
-              <div>
-                <h3 className="text-sm font-bold text-gray-900">
-                  {isAr ? 'رسوم التوصيل حسب المحافظة (د.ك)' : 'Delivery Fee by Governorate (KWD)'}
-                </h3>
-                <p className="text-xs text-gray-500">
-                  {isAr
-                    ? `اترك الخانة فارغة لاستخدام الرسوم الافتراضية (${deliveryFee || '0.000'} د.ك).`
-                    : `Leave blank to use your default delivery fee (${deliveryFee || '0.000'} KWD).`}
-                </p>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {KUWAIT_AREAS.map((area) => (
-                  <div key={area.key}>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">
-                      {isAr ? area.ar : area.en}
+            {storeType === 'retail' ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-100">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      {isAr ? 'رسوم التوصيل الافتراضية (د.ك)' : 'Delivery Fee (KWD)'}
                     </label>
                     <input
                       type="number"
                       dir="ltr"
-                      step="0.250"
+                      step="0.001"
                       min="0"
-                      placeholder={deliveryFee || '0.000'}
-                      value={deliveryRates[area.key] ?? ''}
-                      onChange={(e) => setDeliveryRates({ ...deliveryRates, [area.key]: e.target.value })}
+                      value={deliveryFee}
+                      onChange={(e) => setDeliveryFee(e.target.value)}
+                      placeholder="2.000"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900"
+                    />
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      {isAr
+                        ? 'ضعه 0 للتوصيل المجاني لجميع الطلبات.'
+                        : 'Set to 0 for free delivery on all orders.'}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      {isAr ? 'توصيل مجاني للطلبات فوق (د.ك)' : 'Free Delivery Above (KWD)'}{' '}
+                      <span className="text-xs text-gray-400">
+                        {isAr ? '(اختياري)' : '(Optional)'}
+                      </span>
+                    </label>
+                    <input
+                      type="number"
+                      dir="ltr"
+                      step="0.001"
+                      min="0"
+                      value={freeDeliveryAbove}
+                      onChange={(e) => setFreeDeliveryAbove(e.target.value)}
+                      placeholder="20.000"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900"
+                    />
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      {isAr
+                        ? 'اتركه فارغاً إذا لم يكن هناك حد أدنى للتوصيل المجاني.'
+                        : 'Leave empty if no free-shipping minimum.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-gray-900">
+                      {isAr ? 'رسوم التوصيل حسب المحافظة (د.ك)' : 'Delivery Fee by Governorate (KWD)'}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {isAr
+                        ? `اترك الخانة فارغة لاستخدام الرسوم الافتراضية (${deliveryFee || '0.000'} د.ك).`
+                        : `Leave blank to use your default delivery fee (${deliveryFee || '0.000'} KWD).`}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {KUWAIT_AREAS.map((area) => (
+                      <div key={area.key}>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">
+                          {isAr ? area.ar : area.en}
+                        </label>
+                        <input
+                          type="number"
+                          dir="ltr"
+                          step="0.250"
+                          min="0"
+                          placeholder={deliveryFee || '0.000'}
+                          value={deliveryRates[area.key] ?? ''}
+                          onChange={(e) => setDeliveryRates({ ...deliveryRates, [area.key]: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-900"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
+                <h3 className="text-sm font-bold text-gray-900">
+                  {isAr ? 'ساعات العمل ومدة الموعد' : 'Working Hours & Slot Duration'}
+                </h3>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">
+                      {isAr ? 'وقت الفتح (24 ساعة)' : 'Open Hour (0-23)'}
+                    </label>
+                    <input
+                      type="number"
+                      dir="ltr"
+                      min="0"
+                      max="23"
+                      value={openHour}
+                      onChange={(e) => setOpenHour(e.target.value)}
                       className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-900"
                     />
                   </div>
-                ))}
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">
+                      {isAr ? 'وقت الإغلاق (24 ساعة)' : 'Close Hour (1-24)'}
+                    </label>
+                    <input
+                      type="number"
+                      dir="ltr"
+                      min="1"
+                      max="24"
+                      value={closeHour}
+                      onChange={(e) => setCloseHour(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">
+                      {isAr ? 'مدة الموعد' : 'Slot Length'}
+                    </label>
+                    <select
+                      value={slotMinutes}
+                      onChange={(e) => setSlotMinutes(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-900"
+                    >
+                      <option value="30">30 {isAr ? 'دقيقة' : 'mins'}</option>
+                      <option value="45">45 {isAr ? 'دقيقة' : 'mins'}</option>
+                      <option value="60">60 {isAr ? 'دقيقة' : 'mins'}</option>
+                    </select>
+                  </div>
+                </div>
               </div>
-            </div>
-
-
+            )}
 
             <hr className="border-gray-200" />
+
+
+
+
+
+
+
+
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 {isAr ? 'رمز الربط MyFatoorah API Token' : 'MyFatoorah API Token'}{' '}
